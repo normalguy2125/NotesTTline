@@ -29,10 +29,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const handleInput = (key) => {
         // --- 1. HANDLE CONNECTORS (+ and -) ---
-        // This replaces the default ",(" with "+(" or "-("
         if (key === '+' || key === '-') {
-            if (content.endsWith('),(')) {
-                // Remove the last 2 chars ",(" and add key + "("
+            // Allows changing the connector instantly if needed
+            if (content.endsWith('),(') || content.endsWith(')-(')) {
                 const newContent = content.slice(0, -2) + key + '(';
                 updateState(newContent);
             }
@@ -53,22 +52,34 @@ document.addEventListener('DOMContentLoaded', () => {
             lastClearPressTime = now;
             return;
         }
+
+        // --- 3. HANDLE UNDO BUTTON (The Arrow Icon) ---
+        if (key === 'undo-icon') {
+            handleHeaderAction('undo');
+            return;
+        }
         
+        // --- 4. BACKSPACE (Screen Tap Only) ---
+        if (key === 'backspace') {
+             if (content.length > 4) { 
+                 let newContent = content.slice(0, -1); 
+                 updateState(newContent);
+             }
+             return;
+        }
+
         let newContent = content;
         const currentLine = content.split('\n').pop();
         const lastTimestamp = currentLine.split(/[,+-]/).pop();
 
-        // --- 3. CONTEXT AWARE SAFETY CHECKS ---
+        // --- 5. STRICT TWO-DIGIT RULES ---
         if (key === ':' && !/^\(\d{2}$/.test(lastTimestamp)) return;
-        if (key === ')' && !/:(\d{1,2})$/.test(lastTimestamp)) return;
+        if (key === ')' && !/:(\d{2})$/.test(lastTimestamp)) return; // Only allow ) if :NN exists
         if (key === ',' && !/\)$/.test(currentLine)) return;
         if (key === '(' && !/[,+-]$/.test(currentLine) && currentLine !== "") return;
         if (['ok'].includes(key) && /[,+-]\($|\($/.test(currentLine)) return;
 
         switch (key) {
-            case 'backspace':
-                if (content.length > 4) { newContent = content.slice(0, -1); }
-                break;
             case 'enter':
                 handleEnter();
                 return;
@@ -76,26 +87,32 @@ document.addEventListener('DOMContentLoaded', () => {
                 handleOK();
                 return;
             case ')':
-                if (/:(\d)$/.test(lastTimestamp)) {
-                    newContent = content.slice(0, -1) + '0' + content.slice(-1) + ')';
-                } else {
-                    newContent += ')';
+                // Strict rule: Only allow if we have :NN
+                if (/:(\d{2})$/.test(lastTimestamp)) {
+                     newContent += ')';
                 }
                 break;
             default:
                 newContent += key;
         }
 
-        // --- 4. AUTO-FORMATTING ---
-        // Automatically adds : after 2 digits
-        // Automatically adds ),( after seconds are done
+        // --- 6. AUTO-FORMATTING LOGIC (Start-End) ---
         const updatedLine = newContent.split('\n').pop();
         const updatedTimestamp = updatedLine.split(/[,+-]/).pop();
 
         if (/^\(\d{2}$/.test(updatedTimestamp)) {
             newContent += ':';
         } else if (/:(\d{2})$/.test(updatedTimestamp)) {
-            newContent += '),(';
+            // We just finished a timestamp (mm:ss)
+            // CHECK: Is this the first or second timestamp?
+            
+            // Regex explanation: Check if the string ending matches "-(mm:ss)"
+            // If it matches, we are finishing the END time.
+            if (/-(\(\d{2}:\d{2})$/.test(newContent)) {
+                 newContent += '),('; // End of range, ready for next set
+            } else {
+                 newContent += ')-('; // End of start time, ready for end time
+            }
         }
         
         updateState(newContent);
@@ -117,13 +134,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    // --- 5. SMART ENTER FUNCTION ---
     const handleEnter = () => {
         const lines = content.split('\n');
         const currentDataLine = lines.pop();
         const currentNumberLine = lines.pop();
         
-        // Remove empty new line if enter is pressed on empty
         if (currentDataLine === '(') {
             if (lines.length > 0) {
                 updateState(lines.join('\n'));
@@ -132,12 +147,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         
         const currentLineNum = parseInt(currentNumberLine || '0');
-        
-        // CLEANUP: This removes the trailing ",(" or "-(" before finalizing
         const cleanedContent = getCleanedContent();
-        
         const nextLineNum = currentLineNum + 1;
-        // Adds empty line spacing
         updateState(`${cleanedContent}\n\n${nextLineNum})\n(`);
     };
     
@@ -146,26 +157,27 @@ document.addEventListener('DOMContentLoaded', () => {
         const lastTimestamp = currentLine.split(/[,+-]/).pop();
         let newContent = content;
         
+        // OK padding logic
         if (/^\((\d)$/.test(lastTimestamp)) {
             newContent = content.slice(0, -1) + '0' + content.slice(-1) + ':';
         } else if (/:(\d)$/.test(lastTimestamp)) {
-            newContent = content.slice(0, -1) + '0' + content.slice(-1) + '),(';
+            // When OK fills seconds, check logic for next character
+            const padded = content.slice(0, -1) + '0' + content.slice(-1);
+            if (/-(\(\d{2}:\d{1})$/.test(content)) {
+                newContent = padded + '),(';
+            } else {
+                newContent = padded + ')-(';
+            }
         }
         updateState(newContent);
     };
 
-    // --- 6. CLEANING FUNCTION ---
-    // This runs before Copy, Download, or Enter
     const getCleanedContent = () => {
         let cleaned = content;
-        
-        // Remove trailing connector and open bracket (e.g. ",(" or "-(" or "+(")
-        // This leaves the text ending cleanly with a ")"
+        // Clean ANY trailing connector: ",(", "-(", "+("
         cleaned = cleaned.replace(/[,+-]\($/, '');
-        
-        // Safety check: Pad single digit seconds if they exist (e.g. "05:9" -> "05:09")
+        // Pad seconds if left at 1 digit
         cleaned = cleaned.replace(/:(\d)$/, ':0$1)');
-        
         return cleaned;
     };
     
@@ -202,6 +214,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (headerButton) handleHeaderAction(headerButton.dataset.key, headerButton);
     });
     
+    // Tap to clear (Backspace character)
     displayContainer.addEventListener('click', () => handleInput('backspace'));
 
     render();

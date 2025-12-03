@@ -3,8 +3,9 @@
     --text-color: #FFFFFF;
     --key-number-bg: #333333;
     --key-function-bg: #FF9500;
-    --key-enter-bg: #4CAF50; /* Green Enter */
-    --key-clear-bg: #d9534f; /* Red Clear */
+    --key-enter-bg: #4CAF50;
+    --key-clear-bg: #d9534f;
+    --key-active-brightness: 1.2;
 }
 
 * {
@@ -75,7 +76,7 @@ html, body {
     flex-direction: column;
     padding: 20px 25px;
     overflow-y: auto;
-    cursor: pointer;
+    cursor: pointer; /* Allows tap-to-clear */
 }
 
 .display {
@@ -132,5 +133,5 @@ html, body {
 .key svg {
     width: 32px;
     height: 32px;
-    pointer-events: none; /* FIXES THE WEIRD TEXT BUG */
+    pointer-events: none;
 }
